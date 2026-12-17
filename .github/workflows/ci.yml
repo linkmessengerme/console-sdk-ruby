@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A title/body edit runs only the content policy; keep it from cancelling test runs.
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event.action == 'edited' && 'text' || 'code' }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: github.event.action != 'edited'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ["3.1", "3.4"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - run: bundle exec rake test
+      - run: bundle exec rake rubocop
+      - name: Build gem without warnings
+        run: |
+          gem build link_console_sdk.gemspec 2>&1 | tee build.log
+          ! grep -i "warning" build.log
+
+  content-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Content policy
+        env:
+          CONTENT_POLICY_REGEX: ${{ secrets.CONTENT_POLICY_REGEX }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_TEXT: |
+            ${{ github.event.pull_request.title }}
+            ${{ github.event.pull_request.body }}
+        run: bash .github/scripts/content-policy.sh

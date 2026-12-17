@@ -1,0 +1,10 @@
+/.bundle/
+/vendor/
+/pkg/
+/coverage/
+/tmp/
+*.gem
+Gemfile.lock
+.DS_Store
+# Never commit Console key-files.
+*key*.json
